@@ -1,4 +1,5 @@
 
+import Bounds from '../../bounds';
 import Parser from '../../../parsers/mdlx/model';
 import Sequence from './sequence';
 import { HandlerResourceData } from '../../handlerresource';
@@ -29,6 +30,72 @@ import { Batch } from './batch';
 import Geoset from './geoset';
 import MdxModelInstance from './modelinstance';
 import MdxTexture from './texture';
+
+/**
+ * The bounds of the geosets that can be seen, or null if there are none.
+ *
+ * Some Reforged models have an invisible box around them that is up to billions of units wide,
+ * which their extent includes. Such an extent is useless for framing or culling.
+ */
+function getVisibleBounds(parser: Parser): Bounds | null {
+  const min = new Float32Array(3).fill(Infinity);
+  const max = new Float32Array(3).fill(-Infinity);
+
+  for (const geoset of parser.geosets) {
+    const material = parser.materials[geoset.materialId];
+    const visible = material && material.layers.some((layer) => layer.alpha > 0 || layer.animations.some((animation) => animation.name === 'KMTA'));
+
+    if (visible) {
+      const vertices = geoset.vertices;
+
+      for (let i = 0, l = vertices.length; i < l; i++) {
+        const axis = i % 3;
+
+        min[axis] = Math.min(min[axis], vertices[i]);
+        max[axis] = Math.max(max[axis], vertices[i]);
+      }
+    }
+  }
+
+  if (min[0] === Infinity) {
+    return null;
+  }
+
+  const bounds = new Bounds();
+
+  bounds.fromExtents(min, max);
+
+  return bounds;
+}
+
+/**
+ * Load an MDX buffer as version 800 regardless of the version it claims to be.
+ * Returns null if it can't be read as such.
+ */
+function loadAsClassic(buffer: ArrayBuffer | string): Parser | null {
+  if (typeof buffer === 'string') {
+    return null;
+  }
+
+  const bytes = new Uint8Array(buffer).slice();
+
+  // MDLX, VERS, chunk size, version.
+  if (bytes[4] !== 0x56 || bytes[5] !== 0x45 || bytes[6] !== 0x52 || bytes[7] !== 0x53) {
+    return null;
+  }
+
+  new DataView(bytes.buffer).setUint32(12, 800, true);
+
+  const parser = new Parser();
+
+  try {
+    parser.load(bytes);
+  } catch (e) {
+    return null;
+  }
+
+  return parser;
+}
 
 /**
  * An MDX model.
@@ -83,6 +150,13 @@ export default class MdxModel extends Model {
       try {
         parser.load(bufferOrParser);
       } catch (e) {
+        // Some old models have a made up version, and are really version 800.
+        const classicParser = parser.version > 800 ? loadAsClassic(bufferOrParser) : null;
+
+        if (classicParser) {
+          parser = classicParser;
+        }
+
         // If we get here, the parser failed to load.
         // It still may have loaded enough data to support rendering though!
         // I have encountered a model that is missing data, but still works in-game.
@@ -105,6 +179,12 @@ export default class MdxModel extends Model {
     // Initialize the bounds.
     const extent = parser.extent;
     this.bounds.fromExtents(extent.min, extent.max);
+
+    const visibleBounds = getVisibleBounds(parser);
+
+    if (visibleBounds && visibleBounds.r * 10 < this.bounds.r) {
+      this.bounds = visibleBounds;
+    }
 
     // Sequences
     for (const sequence of parser.sequences) {
@@ -139,10 +219,9 @@ export default class MdxModel extends Model {
 
             const slotTextureIds = [-1, -1, -1, -1, -1, -1];
 
-            for (const texture of layer.textures) {
-              if (texture.type < slotTextureIds.length) {
-                slotTextureIds[texture.type] = texture.id;
-              }
+            // A texture's slot is its position. The stored type can't be trusted: it's 0 for animated textures.
+            for (let slot = 0; slot < Math.min(layer.textures.length, slotTextureIds.length); slot++) {
+              slotTextureIds[slot] = layer.textures[slot].id;
             }
 
             // Expand into one handler layer per slot, so the HD render path sees the same shape as a pre-1100 HD material.
@@ -154,8 +233,7 @@ export default class MdxModel extends Model {
             }
           } else {
             // An SD material in a 1100 model - only the diffuse slot is used.
-            const diffuse = layer.textures.find((texture) => texture.type === 0);
-            const vLayer = new Layer(this, layer, layerId++, material.priorityPlane, diffuse ? diffuse.id : -1);
+            const vLayer = new Layer(this, layer, layerId++, material.priorityPlane, layer.textures[0].id);
 
             layers.push(vLayer);
             this.layers.push(vLayer);

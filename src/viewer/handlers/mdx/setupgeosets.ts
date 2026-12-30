@@ -3,6 +3,21 @@ import MdxModel from './model';
 import Geoset from './geoset';
 import { SkinningType, Batch } from './batch';
 
+/**
+ * Weights add up to 255 also when they are stored as 16 bit integers, but the GPU normalizes those by 65535.
+ */
+function normalizeWideSkin(skin: Uint16Array): Uint16Array {
+  const normalized = skin.slice();
+
+  for (let i = 0, l = normalized.length; i < l; i++) {
+    if (i % 8 > 3) {
+      normalized[i] *= 257;
+    }
+  }
+
+  return normalized;
+}
+
 export default function setupGeosets(model: MdxModel, geosets: MdlxGeoset[]): void {
   if (geosets.length > 0) {
     const gl = model.viewer.gl;
@@ -65,7 +80,8 @@ export default function setupGeosets(model: MdxModel, geosets: MdlxGeoset[]): vo
     let SkinTypedArray: typeof Uint8Array | typeof Uint16Array = Uint8Array;
     let skinGlType = gl.UNSIGNED_BYTE;
 
-    if (model.bones.length > 255) {
+    // All of the geosets share one buffer, so if any needs 16 bit elements, they all do to keep the offsets aligned.
+    if (model.bones.length > 255 || geosets.some((geoset) => geoset.skin instanceof Uint16Array)) {
       skinBytes *= 2;
       SkinTypedArray = Uint16Array;
       skinGlType = gl.UNSIGNED_SHORT;
@@ -96,7 +112,7 @@ export default function setupGeosets(model: MdxModel, geosets: MdlxGeoset[]): vo
         const skinType = skinTypes[i];
 
         if (skinType === SkinningType.Skin) {
-          skin = geoset.skin;
+          skin = geoset.skin instanceof Uint16Array ? normalizeWideSkin(geoset.skin) : geoset.skin;
         } else {
           const matrixIndices = geoset.matrixIndices;
           const vertexGroups = geoset.vertexGroups;
@@ -141,7 +157,7 @@ export default function setupGeosets(model: MdxModel, geosets: MdlxGeoset[]): vo
           }
         }
 
-        const vGeoset = new Geoset(model, model.geosets.length, positionOffset, normalOffset, uvOffset, tangentOffset, skinOffset, faceOffset, vertices, faces.length, geoset.faceTypeGroups[0]);
+        const vGeoset = new Geoset(model, model.geosets.length, positionOffset, normalOffset, uvOffset, tangentOffset, skinOffset, faceOffset, vertices, faces.length, geoset.faceTypeGroups[0], geoset.skin instanceof Uint16Array);
         model.geosets.push(vGeoset);
 
         const material = model.materials[geoset.materialId];

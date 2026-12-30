@@ -12,22 +12,40 @@ export default class Camera extends AnimatedObject {
   farClippingPlane = 0;
   nearClippingPlane = 0;
   targetPosition = new Float32Array(3);
+  /**
+   * The top byte of the size field. Always 3 in the models that come with version 1800.
+   *
+   * @since 1800
+   */
+  variant = 0;
 
   readMdx(stream: BinaryStream): void {
-    const size = stream.readUint32();
+    const sizeAndVariant = stream.readUint32();
+    const size = sizeAndVariant & 0xFFFFFF;
+    const start = stream.index - 4;
+
+    this.variant = sizeAndVariant >>> 24;
 
     this.name = stream.read(80);
     stream.readFloat32Array(this.position);
     this.fieldOfView = stream.readFloat32();
     this.farClippingPlane = stream.readFloat32();
     this.nearClippingPlane = stream.readFloat32();
+
+    // Not seen in the models that come with the game. Dropped, so the camera is saved without them.
+    if (this.variant === 1 || this.variant === 2) {
+      stream.skip(12);
+
+      this.variant = 0;
+    }
+
     stream.readFloat32Array(this.targetPosition);
 
-    this.readAnimations(stream, size - 120);
+    this.readAnimations(stream, size - (stream.index - start));
   }
 
   writeMdx(stream: BinaryStream): void {
-    stream.writeUint32(this.getByteLength());
+    stream.writeUint32((this.getByteLength() | (this.variant << 24)) >>> 0);
     stream.skip(80 - stream.write(this.name));
     stream.writeFloat32Array(this.position);
     stream.writeFloat32(this.fieldOfView);

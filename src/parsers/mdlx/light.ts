@@ -19,38 +19,93 @@ export default class Light extends GenericObject {
   intensity = 0;
   ambientColor = new Float32Array(3);
   ambientIntensity = 0;
+  /**
+   * @since 1300
+   */
+  shadowCasting = 0;
+  /**
+   * @since 1200
+   */
+  shadowIntensity = 0.4;
+  /**
+   * The start and end of the shadow casting range.
+   *
+   * @since 1300
+   */
+  shadowCastingRange = new Float32Array(2);
+  /**
+   * Quadratic falloff, linear falloff, and damping.
+   *
+   * @since 1600
+   */
+  falloff = new Float32Array([0.0005, 0, 0.00001]);
 
   constructor() {
     super(0x200);
   }
 
-  override readMdx(stream: BinaryStream): void {
+  override readMdx(stream: BinaryStream, version = 800): void {
     const start = stream.index;
     const size = stream.readUint32();
 
     super.readMdx(stream);
 
     this.type = stream.readUint32();
+
+    // Not together with the rest of the shadow fields.
+    if (version >= 1300) {
+      this.shadowCasting = stream.readUint32();
+    }
+
     stream.readFloat32Array(this.attenuation);
     stream.readFloat32Array(this.color);
     this.intensity = stream.readFloat32();
     stream.readFloat32Array(this.ambientColor);
     this.ambientIntensity = stream.readFloat32();
 
+    if (version >= 1200) {
+      this.shadowIntensity = stream.readFloat32();
+    }
+
+    if (version >= 1300) {
+      stream.readFloat32Array(this.shadowCastingRange);
+    }
+
+    if (version >= 1600) {
+      stream.readFloat32Array(this.falloff);
+    }
+
     this.readAnimations(stream, size - (stream.index - start));
   }
 
-  override writeMdx(stream: BinaryStream): void {
-    stream.writeUint32(this.getByteLength());
+  override writeMdx(stream: BinaryStream, version = 800): void {
+    stream.writeUint32(this.getByteLength(version));
 
     super.writeMdx(stream);
 
     stream.writeUint32(this.type);
+
+    if (version >= 1300) {
+      stream.writeUint32(this.shadowCasting);
+    }
+
     stream.writeFloat32Array(this.attenuation);
     stream.writeFloat32Array(this.color);
     stream.writeFloat32(this.intensity);
     stream.writeFloat32Array(this.ambientColor);
     stream.writeFloat32(this.ambientIntensity);
+
+    if (version >= 1200) {
+      stream.writeFloat32(this.shadowIntensity);
+    }
+
+    if (version >= 1300) {
+      stream.writeFloat32Array(this.shadowCastingRange);
+    }
+
+    if (version >= 1600) {
+      stream.writeFloat32Array(this.falloff);
+    }
 
     this.writeNonGenericAnimationChunks(stream);
   }
@@ -137,8 +192,22 @@ export default class Light extends GenericObject {
     stream.endBlock();
   }
 
-  override getByteLength(): number {
-    return 48 + super.getByteLength();
+  override getByteLength(version = 800): number {
+    let size = 48 + super.getByteLength();
+
+    if (version >= 1200) {
+      size += 4;
+    }
+
+    if (version >= 1300) {
+      size += 12;
+    }
+
+    if (version >= 1600) {
+      size += 12;
+    }
+
+    return size;
   }
 }
 

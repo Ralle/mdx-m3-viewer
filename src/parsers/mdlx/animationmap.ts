@@ -28,6 +28,11 @@ export default {
   KLBI: ['AmbIntensity', FloatAnimation],
   KLBC: ['AmbColor', Vector3Animation],
   KLAV: ['Visibility', FloatAnimation],
+  KLSS: ['ShadowCastingStart', FloatAnimation],
+  KLSE: ['ShadowCastingEnd', FloatAnimation],
+  KLQF: ['QuadraticFalloff', FloatAnimation],
+  KLLF: ['LinearFalloff', FloatAnimation],
+  KLDA: ['Damping', FloatAnimation],
   // Attachment
   KATV: ['Visibility', FloatAnimation],
   // ParticleEmitter
@@ -65,4 +70,8 @@ export default {
   KCTR: ['Translation', Vector3Animation],
   KTTR: ['Translation', Vector3Animation],
   KCRL: ['Rotation', FloatAnimation],
+  KCVS: ['Visibility', FloatAnimation],
+  IDUF: ['FocusDistance', FloatAnimation],
+  ELAF: ['FocalLength', FloatAnimation],
+  PTSF: ['FStop', FloatAnimation],
 };

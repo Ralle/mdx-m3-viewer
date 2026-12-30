@@ -39,9 +39,12 @@ export default class Geoset {
    *     Bn is a bone index.
    *     Wn is a weight, which can be normalized with Wn/255.
    *
+   * Since version 1400 every element is 16 bits wide, so bone indices can go past 255.
+   * The weights still add up to 255.
+   *
    * @since 900
    */
-  skin = new Uint8Array(0);
+  skin: Uint8Array | Uint16Array = new Uint8Array(0);
   uvSets: Float32Array[] = [];
 
   readMdx(stream: BinaryStream, version: number): void {
@@ -91,7 +94,10 @@ export default class Geoset {
       }
 
       if (stream.readBinary(4) === 'SKIN') {
-        this.skin = stream.readUint8Array(stream.readUint32());
+        // The count is of elements, not bytes.
+        const elements = stream.readUint32();
+
+        this.skin = version >= 1400 ? stream.readUint16Array(elements) : stream.readUint8Array(elements);
       } else {
         stream.skip(-4);
       }
@@ -158,7 +164,12 @@ export default class Geoset {
       if (this.skin.length) {
         stream.writeBinary('SKIN');
         stream.writeUint32(this.skin.length);
-        stream.writeUint8Array(this.skin);
+
+        if (version >= 1400) {
+          stream.writeUint16Array(Uint16Array.from(this.skin));
+        } else {
+          stream.writeUint8Array(Uint8Array.from(this.skin));
+        }
       }
     }
 
@@ -192,7 +203,7 @@ export default class Geoset {
       } else if (token === 'Tangents') {
         this.tangents = stream.readVectorsBlock(new Float32Array(stream.readInt() * 4), 4);
       } else if (token === 'SkinWeights') {
-        this.skin = stream.readVector(new Uint8Array(stream.readInt() * 8));
+        this.skin = stream.readVector(new Uint16Array(stream.readInt() * 8));
       } else if (token === 'Faces') {
         // For now hardcoded for triangles, until I see a model with something different.
         this.faceTypeGroups = new Uint32Array([4]);
@@ -356,7 +367,7 @@ export default class Geoset {
       }
 
       if (this.skin.length) {
-        size += 8 + this.skin.byteLength;
+        size += 8 + this.skin.length * (version >= 1400 ? 2 : 1);
       }
     }
 

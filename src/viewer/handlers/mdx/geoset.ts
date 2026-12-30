@@ -18,9 +18,13 @@ export default class Geoset {
   vertices: number;
   elements: number;
   faceType: number;
+  /**
+   * Whether the skin is made of 16 bit elements rather than 8 bit ones.
+   */
+  wideSkin: boolean;
   geosetAnimation: GeosetAnimation | null = null;
 
-  constructor(model: MdxModel, index: number, positionOffset: number, normalOffset: number, uvOffset: number, tangentOffset: number, skinOffset: number, faceOffset: number, vertices: number, elements: number, faceType: number) {
+  constructor(model: MdxModel, index: number, positionOffset: number, normalOffset: number, uvOffset: number, tangentOffset: number, skinOffset: number, faceOffset: number, vertices: number, elements: number, faceType: number, wideSkin: boolean) {
     this.model = model;
     this.index = index;
     this.positionOffset = positionOffset;
@@ -32,6 +36,7 @@ export default class Geoset {
     this.vertices = vertices;
     this.elements = elements;
     this.faceType = faceType;
+    this.wideSkin = wideSkin;
 
     for (const geosetAnimation of model.geosetAnimations) {
       if (geosetAnimation.geosetId === index) {
@@ -66,8 +71,11 @@ export default class Geoset {
   }
 
   bindSkin(gl: WebGLRenderingContext, attribs: {[key: string]: number }): void {
-    gl.vertexAttribPointer(attribs['a_bones'], 4, gl.UNSIGNED_BYTE, false, 8, this.skinOffset);
-    gl.vertexAttribPointer(attribs['a_weights'], 4, gl.UNSIGNED_BYTE, true, 8, this.skinOffset + 4);
+    const type = this.wideSkin ? gl.UNSIGNED_SHORT : gl.UNSIGNED_BYTE;
+    const bytesPerElement = this.wideSkin ? 2 : 1;
+
+    gl.vertexAttribPointer(attribs['a_bones'], 4, type, false, 8 * bytesPerElement, this.skinOffset);
+    gl.vertexAttribPointer(attribs['a_weights'], 4, type, true, 8 * bytesPerElement, this.skinOffset + 4 * bytesPerElement);
   }
 
   bind(shader: Shader, coordId: number): void {

@@ -1,12 +1,18 @@
 {
   "name": "mdx-m3-viewer",
-  "version": "5.13.0",
+  "version": "5.13.0-ours.2",
   "description": "A browser WebGL model viewer. Mainly focused on models of the games Warcraft 3 and Starcraft 2.",
   "main": "dist/cjs/index.js",
   "types": "dist/cjs/index.d.ts",
+  "files": [
+    "dist/cjs",
+    "types",
+    "THIRD-PARTY.md"
+  ],
   "scripts": {
     "build": "webpack --mode=production",
     "dev": "webpack -w --mode=development",
+    "build:cjs": "node clean.js && tsc",
     "serve": "webpack serve",
     "prepublishOnly": "node clean.js && tsc && webpack --mode=production --env=umd"
   },
