@@ -32,12 +32,20 @@ import MdxModelInstance from './modelinstance';
 import MdxTexture from './texture';
 
 /**
+ * The corners of an axis aligned box.
+ */
+interface VisibleExtent {
+  min: Float32Array;
+  max: Float32Array;
+}
+
+/**
  * The bounds of the geosets that can be seen, or null if there are none.
  *
  * Some Reforged models have an invisible box around them that is up to billions of units wide,
  * which their extent includes. Such an extent is useless for framing or culling.
  */
-function getVisibleBounds(parser: Parser): Bounds | null {
+function getVisibleExtent(parser: Parser): VisibleExtent | null {
   const min = new Float32Array(3).fill(Infinity);
   const max = new Float32Array(3).fill(-Infinity);
 
@@ -51,8 +59,10 @@ function getVisibleBounds(parser: Parser): Bounds | null {
       for (let i = 0, l = vertices.length; i < l; i++) {
         const axis = i % 3;
 
-        min[axis] = Math.min(min[axis], vertices[i]);
-        max[axis] = Math.max(max[axis], vertices[i]);
+        if (Number.isFinite(vertices[i])) {
+          min[axis] = Math.min(min[axis], vertices[i]);
+          max[axis] = Math.max(max[axis], vertices[i]);
+        }
       }
     }
   }
@@ -61,11 +71,7 @@ function getVisibleBounds(parser: Parser): Bounds | null {
     return null;
   }
 
-  const bounds = new Bounds();
-
-  bounds.fromExtents(min, max);
-
-  return bounds;
+  return { min, max };
 }
 
 /**
@@ -118,6 +124,11 @@ export default class MdxModel extends Model {
   helpers: Helper[] = [];
   attachments: Attachment[] = [];
   pivotPoints: Float32Array[] = [];
+  /**
+   * The box around the geosets that can be seen, measured from their vertices.
+   * Unlike the bounds, which come from the file and are often zero or far off.
+   */
+  visibleExtent: VisibleExtent | null = null;
   particleEmitters: ParticleEmitterObject[] = [];
   particleEmitters2: ParticleEmitter2Object[] = [];
   ribbonEmitters: RibbonEmitterObject[] = [];
@@ -180,10 +191,16 @@ export default class MdxModel extends Model {
     const extent = parser.extent;
     this.bounds.fromExtents(extent.min, extent.max);
 
-    const visibleBounds = getVisibleBounds(parser);
+    this.visibleExtent = getVisibleExtent(parser);
 
-    if (visibleBounds && visibleBounds.r * 10 < this.bounds.r) {
-      this.bounds = visibleBounds;
+    if (this.visibleExtent) {
+      const visibleBounds = new Bounds();
+
+      visibleBounds.fromExtents(this.visibleExtent.min, this.visibleExtent.max);
+
+      if (visibleBounds.r * 10 < this.bounds.r) {
+        this.bounds = visibleBounds;
+      }
     }
 
     // Sequences
