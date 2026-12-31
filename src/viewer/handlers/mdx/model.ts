@@ -273,10 +273,12 @@ export default class MdxModel extends Model {
 
       if (path === '' && replaceableId !== 0) {
         path = `ReplaceableTextures\\${replaceableIds[replaceableId]}${texturesExt}`;
+      }
 
-        if (replaceableId === 1 || replaceableId === 2) {
-          hasTeamColors = true;
-        }
+      // Also when the texture names a file: the replaceable id decides what is
+      // drawn, so the team textures are looked up either way.
+      if (replaceableId === 1 || replaceableId === 2) {
+        hasTeamColors = true;
       }
 
       const mdxTexture = new MdxTexture(replaceableId, wrapMode);
